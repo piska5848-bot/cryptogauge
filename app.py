@@ -20,7 +20,7 @@ SYMBOLS = [
 ]
 
 TIMEFRAME = "60"          # 1 час
-HORIZON_HOURS = 720       # 30 дней = 720 часов
+HORIZON_HOURS = 720       # 30 дней
 CANDLE_COUNT = 1000
 BYBIT_URL = "https://api.bybit.com/v5/market/kline"
 
