@@ -1,3 +1,4 @@
+import os
 import ccxt
 import pandas as pd
 from flask import Flask, render_template_string
@@ -27,7 +28,18 @@ CANDLES_PER_HOUR = {
     "1h": 1, "4h": 1 / 4, "1d": 1 / 24,
 }
 
-exchange = ccxt.bybit({"enableRateLimit": True})
+PROXY_URL = os.environ.get("PROXY_URL", "").strip()
+
+def make_exchange():
+    params = {"enableRateLimit": True}
+    if PROXY_URL:
+        if PROXY_URL.startswith("socks"):
+            params["socksProxy"] = PROXY_URL
+        else:
+            params["httpsProxy"] = PROXY_URL
+    return ccxt.bybit(params)
+
+exchange = make_exchange()
 
 
 def analyze(symbol: str):
@@ -35,7 +47,10 @@ def analyze(symbol: str):
         candles = exchange.fetch_ohlcv(
             symbol, timeframe=TIMEFRAME, limit=CANDLE_COUNT
         )
-    except Exception:
+    except Exception as e:
+        msg = str(e)
+        if "403" in msg or "restricted" in msg.lower() or "Forbidden" in msg:
+            return {"symbol": symbol, "error": "нужен прокси (IP США заблокирован)"}
         return {"symbol": symbol, "error": "нет данных с биржи"}
 
     if not candles:
@@ -89,48 +104,19 @@ TEMPLATE = """
     margin: 0;
     padding: 12px;
   }
-  h1 {
-    font-size: 19px;
-    margin: 0 0 4px;
-    color: #ffffff;
-  }
-  .sub {
-    font-size: 11px;
-    color: #9ca3af;
-    margin-bottom: 12px;
-  }
-  table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 12px;
-    background: #000000;
-  }
-  th, td {
-    padding: 7px 4px;
-    border-bottom: 1px solid #1f1f1f;
-    text-align: right;
-  }
-  th:first-child, td:first-child {
-    text-align: left;
-  }
-  th {
-    color: #9ca3af;
-    font-weight: 500;
-    font-size: 11px;
-  }
-  .up { color: #22c55e; }
-  .down { color: #ef4444; }
+  h1 { font-size: 19px; margin: 0 0 4px; }
+  .sub { font-size: 11px; color: #9ca3af; margin-bottom: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { padding: 7px 4px; border-bottom: 1px solid #1f1f1f; text-align: right; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: #9ca3af; font-weight: 500; font-size: 11px; }
+  .up { color: #22c55e; font-weight: 600; }
+  .down { color: #ef4444; font-weight: 600; }
   .err { color: #f59e0b; font-size: 11px; }
   .refresh { margin-top: 14px; }
   button {
-    width: 100%;
-    padding: 12px;
-    border-radius: 10px;
-    border: none;
-    background: #16a34a;
-    color: #ffffff;
-    font-size: 15px;
-    font-weight: 600;
+    width: 100%; padding: 12px; border-radius: 10px; border: none;
+    background: #16a34a; color: #ffffff; font-size: 15px; font-weight: 600;
   }
 </style>
 </head>
@@ -139,6 +125,7 @@ TEMPLATE = """
   <div class="sub">
     Пар: {{ results|length }} · горизонт {{ horizon_hours }} ч ·
     интервал {{ timeframe }} · обновлено {{ updated }}
+    {% if proxy %} · прокси: включён{% endif %}
   </div>
   <table>
     <thead>
@@ -189,6 +176,7 @@ def index():
         horizon_hours=HORIZON_HOURS,
         timeframe=TIMEFRAME,
         updated=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+        proxy=bool(PROXY_URL),
     )
 
 
