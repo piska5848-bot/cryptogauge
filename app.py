@@ -5,47 +5,41 @@ from datetime import datetime, timezone
 
 app = Flask(__name__)
 
-# ============ НАСТРОЙКИ ============
 SYMBOLS = [
-    "BTC/USDT",
-    "ETH/USDT",
-    "SOL/USDT",
-    "BNB/USDT",
-    "XRP/USDT",
-    "ADA/USDT",
-    "DOGE/USDT",
-    "AVAX/USDT",
-    "DOT/USDT",
-    "LINK/USDT",
+    "BTC/USDT", "ETH/USDT", "SOL/USDT", "BNB/USDT", "XRP/USDT",
+    "ADA/USDT", "DOGE/USDT", "AVAX/USDT", "DOT/USDT", "LINK/USDT",
+    "MATIC/USDT", "LTC/USDT", "TRX/USDT", "UNI/USDT", "ATOM/USDT",
+    "XLM/USDT", "BCH/USDT", "ETC/USDT", "FIL/USDT", "APT/USDT",
+    "ARB/USDT", "OP/USDT", "NEAR/USDT", "INJ/USDT", "SUI/USDT",
+    "SEI/USDT", "TIA/USDT", "PEPE/USDT", "SHIB/USDT", "WIF/USDT",
+    "TON/USDT", "ICP/USDT", "RNDR/USDT", "IMX/USDT", "AAVE/USDT",
+    "MKR/USDT", "GRT/USDT", "SAND/USDT", "MANA/USDT", "AXS/USDT",
+    "FTM/USDT", "ALGO/USDT", "EOS/USDT", "THETA/USDT", "VET/USDT",
+    "RUNE/USDT", "LDO/USDT", "CRV/USDT", "SNX/USDT", "COMP/USDT",
 ]
+
 TIMEFRAME = "1h"
 HORIZON_HOURS = 24
 CANDLE_COUNT = 1000
 
 CANDLES_PER_HOUR = {
-    "1m": 60,
-    "5m": 12,
-    "15m": 4,
-    "30m": 2,
-    "1h": 1,
-    "4h": 1 / 4,
-    "1d": 1 / 24,
+    "1m": 60, "5m": 12, "15m": 4, "30m": 2,
+    "1h": 1, "4h": 1 / 4, "1d": 1 / 24,
 }
 
-exchange = ccxt.binance({"enableRateLimit": True})
+exchange = ccxt.bybit({"enableRateLimit": True})
 
 
 def analyze(symbol: str):
-    """Возвращает словарь с метриками для одной пары или None при ошибке."""
     try:
         candles = exchange.fetch_ohlcv(
             symbol, timeframe=TIMEFRAME, limit=CANDLE_COUNT
         )
-    except Exception as e:
-        return {"symbol": symbol, "error": str(e)}
+    except Exception:
+        return {"symbol": symbol, "error": "нет данных с биржи"}
 
     if not candles:
-        return {"symbol": symbol, "error": "нет данных"}
+        return {"symbol": symbol, "error": "биржа не вернула данные"}
 
     df = pd.DataFrame(
         candles,
@@ -53,34 +47,27 @@ def analyze(symbol: str):
     )
 
     horizon = max(1, round(HORIZON_HOURS * CANDLES_PER_HOUR[TIMEFRAME]))
-
-    # Неперекрывающиеся окна: берём каждое horizon-е наблюдение
     df["change"] = df["close"].pct_change(horizon)
     past_changes = df["change"].iloc[horizon::horizon].dropna()
 
     if len(past_changes) < 10:
-        return {"symbol": symbol, "error": "мало исторических данных"}
+        return {"symbol": symbol, "error": "мало истории"}
 
     probability_up = (past_changes > 0).mean() * 100
     average_change = past_changes.mean() * 100
     median_change = past_changes.median() * 100
-    std_change = past_changes.std() * 100
 
     ema_short = df["close"].ewm(span=20, adjust=False).mean().iloc[-1]
     ema_long = df["close"].ewm(span=50, adjust=False).mean().iloc[-1]
     trend = "восходящий" if ema_short > ema_long else "нисходящий"
 
-    current_price = float(df["close"].iloc[-1])
-
     return {
         "symbol": symbol,
-        "price": current_price,
+        "price": float(df["close"].iloc[-1]),
         "trend": trend,
         "probability_up": probability_up,
         "average_change": average_change,
         "median_change": median_change,
-        "std_change": std_change,
-        "samples": len(past_changes),
     }
 
 
@@ -97,30 +84,61 @@ TEMPLATE = """
 <style>
   body {
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    background: #0f172a; color: #e2e8f0;
-    margin: 0; padding: 16px;
+    background: #000000;
+    color: #ffffff;
+    margin: 0;
+    padding: 12px;
   }
-  h1 { font-size: 20px; margin: 0 0 4px; }
-  .sub { font-size: 12px; color: #94a3b8; margin-bottom: 16px; }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th, td { padding: 8px 6px; border-bottom: 1px solid #1e293b; text-align: right; }
-  th:first-child, td:first-child { text-align: left; }
-  th { color: #94a3b8; font-weight: 500; }
-  .up { color: #4ade80; }
-  .down { color: #f87171; }
-  .err { color: #fbbf24; font-size: 12px; }
-  .refresh { margin-top: 16px; }
+  h1 {
+    font-size: 19px;
+    margin: 0 0 4px;
+    color: #ffffff;
+  }
+  .sub {
+    font-size: 11px;
+    color: #9ca3af;
+    margin-bottom: 12px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+    background: #000000;
+  }
+  th, td {
+    padding: 7px 4px;
+    border-bottom: 1px solid #1f1f1f;
+    text-align: right;
+  }
+  th:first-child, td:first-child {
+    text-align: left;
+  }
+  th {
+    color: #9ca3af;
+    font-weight: 500;
+    font-size: 11px;
+  }
+  .up { color: #22c55e; }
+  .down { color: #ef4444; }
+  .err { color: #f59e0b; font-size: 11px; }
+  .refresh { margin-top: 14px; }
   button {
-    width: 100%; padding: 12px; border-radius: 10px;
-    border: none; background: #2563eb; color: white; font-size: 15px;
+    width: 100%;
+    padding: 12px;
+    border-radius: 10px;
+    border: none;
+    background: #16a34a;
+    color: #ffffff;
+    font-size: 15px;
+    font-weight: 600;
   }
 </style>
 </head>
 <body>
   <h1>CryptoGauge</h1>
   <div class="sub">
-    Горизонт: {{ horizon_hours }} ч · интервал: {{ timeframe }} ·
-    обновлено: {{ updated }}
+    Пар: {{ results|length }} · горизонт {{ horizon_hours }} ч ·
+    интервал {{ timeframe }} · обновлено {{ updated }}
   </div>
   <table>
     <thead>
@@ -153,7 +171,7 @@ TEMPLATE = """
   <div class="refresh">
     <button onclick="location.reload()">Обновить</button>
   </div>
-  <p style="font-size:11px;color:#64748b;margin-top:16px">
+  <p style="font-size:10px;color:#6b7280;margin-top:14px">
     Расчёт основан на прошлых данных и не гарантирует будущий рост.
   </p>
 </body>
@@ -164,11 +182,7 @@ TEMPLATE = """
 @app.route("/")
 def index():
     results = [analyze(s) for s in SYMBOLS]
-    # Сортируем: успешные — по убыванию вероятности роста, ошибки — в конец
-    results.sort(
-        key=lambda r: r.get("probability_up", -1),
-        reverse=True,
-    )
+    results.sort(key=lambda r: r.get("probability_up", -1), reverse=True)
     return render_template_string(
         TEMPLATE,
         results=results,
@@ -179,4 +193,4 @@ def index():
 
 
 if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=5000, debug=False)
+    app.run(host="127.0.0.1", port=5000)
